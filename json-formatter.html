@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON Formatter & Validator</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: JetBrains Mono (code) + Inter (UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ─────────────────────────────────────────────
+       DESIGN TOKENS
+       To customise colours, edit only these variables.
+       ───────────────────────────────────────────── */
+    :root {
+      --bg-base:       #0d1117;   /* page background            */
+      --bg-surface:    #161b22;   /* card / panel background     */
+      --bg-input:      #0d1117;   /* textarea background         */
+      --border:        #30363d;   /* subtle borders              */
+      --text-primary:  #e6edf3;   /* main readable text          */
+      --text-muted:    #8b949e;   /* labels, hints               */
+      --text-code:     #79c0ff;   /* JSON key colour             */
+      --accent:        #238636;   /* Format button (green)       */
+      --accent-hover:  #2ea043;
+      --danger:        #da3633;   /* error state                 */
+      --danger-bg:     #1a0c0c;
+      --warning:       #d29922;   /* Minify button (amber)       */
+      --warning-hover: #bb8009;
+      --neutral:       #21262d;   /* Clear / Copy button         */
+      --neutral-hover: #30363d;
+      --success:       #3fb950;   /* toast / valid badge         */
+    }
+
+    /* Base */
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Monospace areas */
+    textarea, pre {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-surface); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Textarea ── */
+    #jsonInput {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      resize: vertical;
+      min-height: 220px;
+      transition: border-color 0.2s;
+    }
+    #jsonInput:focus { outline: none; border-color: #388bfd; }
+    #jsonInput.error-border { border-color: var(--danger); }
+
+    /* ── Output panel ── */
+    #outputPanel {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      min-height: 160px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      overflow-x: auto;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0.5rem 1.1rem;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      border: none;
+    }
+    .btn-format  { background: var(--accent);   color: #fff; }
+    .btn-format:hover  { background: var(--accent-hover); }
+    .btn-minify  { background: var(--warning);  color: #fff; }
+    .btn-minify:hover  { background: var(--warning-hover); }
+    .btn-copy    { background: var(--neutral);  color: var(--text-primary); border: 1px solid var(--border); }
+    .btn-copy:hover    { background: var(--neutral-hover); }
+    .btn-clear   { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+    .btn-clear:hover   { background: var(--neutral); color: var(--text-primary); }
+
+    /* ── Status badges ── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+    }
+    .badge-valid   { background: rgba(63,185,80,.15); color: var(--success); border: 1px solid rgba(63,185,80,.3); }
+    .badge-invalid { background: rgba(218,54,51,.15); color: var(--danger);  border: 1px solid rgba(218,54,51,.3); }
+    .badge-idle    { background: var(--neutral); color: var(--text-muted); border: 1px solid var(--border); }
+
+    /* ── Error message ── */
+    #errorBox {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger);
+      border-radius: 6px;
+      color: #ff7b72;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+    }
+
+    /* ── Toast notification ── */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: var(--success);
+      color: #0d1117;
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 0.5rem 1.2rem;
+      border-radius: 8px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+      z-index: 50;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── Header accent line ── */
+    .header-bar {
+      height: 3px;
+      background: linear-gradient(90deg, #238636 0%, #388bfd 50%, #da3633 100%);
+      border-radius: 0 0 2px 2px;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+  <!-- ── TOP ACCENT LINE ── -->
+  <div class="header-bar"></div>
+
+  <!-- ── HEADER ── -->
+  <header class="px-6 py-5 flex items-center justify-between" style="border-bottom:1px solid var(--border);">
+    <div class="flex items-center gap-3">
+      <!-- Brace icon -->
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#388bfd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/>
+        <path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>
+      </svg>
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight" style="color:var(--text-primary);">JSON Formatter &amp; Validator</h1>
+        <p class="text-xs" style="color:var(--text-muted);">Runs entirely in your browser — nothing is sent to a server.</p>
+      </div>
+    </div>
+
+    <!-- Live status badge -->
+    <span id="statusBadge" class="badge badge-idle">● IDLE</span>
+  </header>
+
+  <!-- ── MAIN CONTENT ── -->
+  <main class="flex-1 px-4 py-6 max-w-5xl mx-auto w-full">
+
+    <!-- INPUT SECTION -->
+    <section class="mb-4">
+      <label class="block text-xs font-semibold uppercase tracking-widest mb-2" style="color:var(--text-muted);">
+        Input — Paste your JSON here
+      </label>
+      <textarea
+        id="jsonInput"
+        class="w-full p-4 rounded-lg"
+        placeholder='{\n  "name": "value"\n}'
+        spellcheck="false"
+        autocomplete="off"
+      ></textarea>
+    </section>
+
+    <!-- ERROR BOX (hidden by default) -->
+    <div id="errorBox" class="hidden mb-4 p-3 flex items-start gap-2">
+      <!-- Error icon -->
+      <svg class="shrink-0 mt-0.5" width="14" height="14" viewBox="0 0 16 16" fill="#da3633">
+        <path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm0 1.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM7.25 5h1.5v4.5h-1.5V5zm0 5.5h1.5V12h-1.5v-1.5z"/>
+      </svg>
+      <span id="errorMsg"></span>
+    </div>
+
+    <!-- ACTION BUTTONS -->
+    <div class="flex flex-wrap gap-2 mb-6">
+      <button class="btn btn-format" onclick="formatJSON()" title="Beautify with 4-space indent">
+        <!-- Sparkle icon -->
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>
+        Format
+      </button>
+      <button class="btn btn-minify" onclick="minifyJSON()" title="Compress to one line">
+        <!-- Compress icon -->
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="10" y1="14" x2="21" y2="3"/><line x1="3" y1="21" x2="14" y2="10"/></svg>
+        Minify
+      </button>
+      <button class="btn btn-copy" onclick="copyOutput()" title="Copy output to clipboard">
+        <!-- Clipboard icon -->
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M17 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+        Copy
+      </button>
+      <button class="btn btn-clear" onclick="clearAll()" title="Reset everything">
+        <!-- Trash icon -->
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+        Clear
+      </button>
+    </div>
+
+    <!-- OUTPUT SECTION -->
+    <section>
+      <div class="flex items-center justify-between mb-2">
+        <label class="text-xs font-semibold uppercase tracking-widest" style="color:var(--text-muted);">Output</label>
+        <span id="charCount" class="text-xs" style="color:var(--text-muted);"></span>
+      </div>
+      <pre id="outputPanel" class="rounded-lg p-4 text-sm"></pre>
+    </section>
+
+  </main>
+
+  <!-- ── FOOTER ── -->
+  <footer class="text-center text-xs py-4" style="color:var(--text-muted); border-top:1px solid var(--border);">
+    All processing is done locally in your browser. No data leaves this page.
+  </footer>
+
+  <!-- ── TOAST ── -->
+  <div id="toast">✓ Copied to clipboard!</div>
+
+
+  <!-- ═══════════════════════════════════════════
+       JAVASCRIPT
+  ════════════════════════════════════════════ -->
+  <script>
+    // ─── Element refs ───────────────────────────
+    const input       = document.getElementById('jsonInput');
+    const outputPanel = document.getElementById('outputPanel');
+    const errorBox    = document.getElementById('errorBox');
+    const errorMsg    = document.getElementById('errorMsg');
+    const statusBadge = document.getElementById('statusBadge');
+    const charCount   = document.getElementById('charCount');
+    const toast       = document.getElementById('toast');
+
+    // ─── Real-time validation on input ──────────
+    input.addEventListener('input', () => {
+      const raw = input.value.trim();
+      if (!raw) { setIdle(); return; }
+      validateOnly(raw);
+    });
+
+    // ─── VALIDATE (display status, no output change) ──
+    function validateOnly(raw) {
+      try {
+        JSON.parse(raw);
+        setValid();
+      } catch (e) {
+        setInvalid(e.message);
+      }
+    }
+
+    // ─── FORMAT (beautify) ───────────────────────
+    function formatJSON() {
+      const raw = input.value.trim();
+      if (!raw) { showError('Input is empty. Paste some JSON first.'); return; }
+      try {
+        const parsed = JSON.parse(raw);
+        const pretty = JSON.stringify(parsed, null, 4); // 4-space indent
+        renderOutput(pretty);
+        setValid();
+      } catch (e) {
+        renderOutput('');
+        setInvalid(e.message);
+      }
+    }
+
+    // ─── MINIFY ──────────────────────────────────
+    function minifyJSON() {
+      const raw = input.value.trim();
+      if (!raw) { showError('Input is empty. Paste some JSON first.'); return; }
+      try {
+        const parsed = JSON.parse(raw);
+        const minified = JSON.stringify(parsed);
+        renderOutput(minified);
+        setValid();
+      } catch (e) {
+        renderOutput('');
+        setInvalid(e.message);
+      }
+    }
+
+    // ─── COPY output to clipboard ────────────────
+    function copyOutput() {
+      const text = outputPanel.textContent;
+      if (!text) { showError('Nothing to copy — run Format or Minify first.'); return; }
+      navigator.clipboard.writeText(text).then(() => {
+        showToast();
+      }).catch(() => {
+        // Fallback for older browsers
+        const el = document.createElement('textarea');
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        showToast();
+      });
+    }
+
+    // ─── CLEAR everything ────────────────────────
+    function clearAll() {
+      input.value = '';
+      renderOutput('');
+      hideError();
+      setIdle();
+      input.focus();
+    }
+
+    // ─── RENDER output & update char count ───────
+    function renderOutput(text) {
+      outputPanel.textContent = text;
+      charCount.textContent = text ? `${text.length.toLocaleString()} chars` : '';
+    }
+
+    // ─── STATUS BADGE helpers ────────────────────
+    function setValid() {
+      statusBadge.textContent = '● VALID';
+      statusBadge.className = 'badge badge-valid';
+      hideError();
+      input.classList.remove('error-border');
+    }
+
+    function setInvalid(msg) {
+      statusBadge.textContent = '● INVALID';
+      statusBadge.className = 'badge badge-invalid';
+      showError(msg);
+      input.classList.add('error-border');
+    }
+
+    function setIdle() {
+      statusBadge.textContent = '● IDLE';
+      statusBadge.className = 'badge badge-idle';
+      hideError();
+      input.classList.remove('error-border');
+    }
+
+    // ─── ERROR BOX helpers ───────────────────────
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorBox.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorBox.classList.add('hidden');
+      errorMsg.textContent = '';
+    }
+
+    // ─── TOAST helper ────────────────────────────
+    let toastTimer = null;
+    function showToast() {
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+  </script>
+
+</body>
+</html>
